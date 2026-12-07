@@ -22,13 +22,18 @@ jobs:
           workspaces: packages/wasm
       - uses: actions/setup-node@v7
         with:
-          node-version: '26'
+          node-version: latest
           cache: npm
       - run: npm ci
       - name: Install wasm-pack
-        run: cargo install wasm-pack --version 0.13.1 --locked
+        run: cargo install wasm-pack --locked
       - name: Rebuild shared Wasm, assemble all apps, and run Rust and Node tests
-        run: npm run build:wasm
+        run: |
+          rustc --version --verbose
+          wasm-pack --version
+          node --version
+          npm --version
+          npm run build:wasm
       - name: Install browser test dependencies
         run: npx playwright install --with-deps chromium
       - name: Desktop and mobile web app tests

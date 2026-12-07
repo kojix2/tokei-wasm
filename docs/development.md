@@ -22,15 +22,17 @@ Set the server port with `npm start -- --port 8080`. To use another server, run 
 
 ## Rebuild Wasm
 
-Requires stable Rust/Cargo, Node 22+, and wasm-pack 0.13.1:
+CI uses the latest stable Rust, Node.js, and wasm-pack. To rebuild locally with stable Rust:
 
 ```sh
-rustup target add wasm32-unknown-unknown
-cargo install wasm-pack --version 0.13.1 --locked
-npm run build:wasm
+rustup update stable
+cargo +stable install wasm-pack --locked
+RUSTUP_TOOLCHAIN=stable npm run build:wasm
 ```
 
 The build uses `packages/wasm/Cargo.lock`, regenerates `packages/wasm/pkg/`, and runs Rust and Node tests. `scripts/prepare-wasm.mjs` gives the generated bindings a single initializer that accepts Wasm bytes. The build uses release size optimization and LTO, with the optional wasm-opt download disabled.
+
+For a Firefox Add-ons submission, use the source commit that produced the submitted Firefox ZIP. In the source archive's build instructions, specify the runner OS and architecture and the exact Rust, wasm-pack, Node.js, and npm versions recorded in that CI run. Use those versions to verify that the generated Wasm and JavaScript match the submitted package.
 
 `packages/wasm/vendor/home/` patches home 0.5.12, pulled in by tokei's etcetera dependency, to compile for Wasm: `home_dir_inner()` returns `None` on non-Unix/non-Windows targets. Native behavior and the tokei parser are unchanged. The crate retains its MIT and Apache licenses.
 
