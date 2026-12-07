@@ -22,8 +22,12 @@ export async function buildApplications({sourceRoot = root, outDir = join(root, 
   const builds = targets.map(target => ({
     target,
     manifest: target === 'web' ? null : createManifest(target, sourceRoot),
-    files: [...runtimeFiles, ...(target === 'web' ? [[join(sourceRoot, 'apps/web/.nojekyll'), '.nojekyll']] :
-      ['extension-page.js', 'popup.css', 'results.js'].map(file => [join(sourceRoot, 'packages/extension', file), file]))],
+    files: [
+      ...runtimeFiles,
+      ...(target === 'web' ? [[join(sourceRoot, 'apps/web/.nojekyll'), '.nojekyll']] :
+        ['extension-page.js', 'popup.css', 'results.js'].map(file => [join(sourceRoot, 'packages/extension', file), file])),
+      ...(target === 'chrome' ? [[join(sourceRoot, 'apps/chrome/icon-128.png'), 'icon-128.png']] : []),
+    ],
   }));
   // Validate all inputs before replacing any previous app output.
   for (const source of new Set(builds.flatMap(build => build.files.map(([source]) => source)))) {

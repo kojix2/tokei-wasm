@@ -80,6 +80,7 @@ test('packages contain runnable browser-specific manifests, real Wasm and licens
       assert.ok(!manifest.web_accessible_resources);
       if (target === 'chrome') {
         assert.ok(!manifest.browser_specific_settings);
+        assert.equal(manifest.icons['128'], 'icon-128.png');
       } else {
         assert.equal(manifest.browser_specific_settings.gecko.id, 'tokei-wasm@kojix2.github.io');
       }
@@ -108,6 +109,12 @@ test('packages contain runnable browser-specific manifests, real Wasm and licens
       assert.equal(listing.status, 0, listing.stderr);
       assert.ok(listing.stdout.split('\n').includes('manifest.json'));
       assert.ok(listing.stdout.split('\n').includes('pkg/tokei_wasm_bg.wasm'));
+      if (target === 'chrome') {
+        const icon = spawnSync('unzip', ['-p', archive, manifest.icons['128']]);
+        assert.equal(icon.status, 0, icon.stderr.toString());
+        assert.equal(icon.stdout.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+        assert.deepEqual([icon.stdout.readUInt32BE(16), icon.stdout.readUInt32BE(20)], [128, 128]);
+      }
       assert.doesNotMatch(listing.stdout, /node_modules|tests\/|\.git|manifest\.mjs/);
       const extracted = spawnSync('unzip', ['-p', archive, 'manifest.json'], {encoding: 'utf8'});
       assert.equal(extracted.status, 0);
