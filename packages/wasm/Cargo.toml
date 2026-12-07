@@ -16,8 +16,7 @@ serde = { version = "1", features = ["derive"] }
 serde-wasm-bindgen = "0.6"
 
 # etcetera (used by tokei's filesystem configuration API) pulls in home.
-# Upstream home 0.5.12 lacks a fallback for wasm32-unknown-unknown.
-# The local patch only returns None on targets without a home directory.
+# The browser target has no home directory; the local crate returns None there.
 [patch.crates-io]
 home = { path = "vendor/home" }
 

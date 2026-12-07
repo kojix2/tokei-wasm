@@ -32,7 +32,7 @@ async function startRepository(input, hint, userInitiated = false) {
         localStorage.setItem('tokei:servers:v1', JSON.stringify(servers));
       } catch {}
     }
-    runRepository(repository.input, repository.provider);
+    runRepository(repository);
   } catch (error) {showError(error.message);}
 }
 setRepositoryHandler(input => startRepository(input, providerSelect?.value || 'auto', true));

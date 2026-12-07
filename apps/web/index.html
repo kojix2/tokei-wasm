@@ -70,7 +70,6 @@
             <input id="repo-url" type="text" placeholder="Repository URL or GitHub owner/repository" autocomplete="url" spellcheck="false" required>
             <button type="submit" class="primary" id="analyze-button">Analyze</button>
           </div>
-          <p class="helper">Try <button type="button" id="example" class="text-button">kojix2/tokei-wasm</button>.</p>
           <!-- extension-only -->
           <p class="helper hosting-support">GitHub · GitLab · Codeberg · Forgejo / Gitea · sourcehut · Gitee · Bitbucket · SourceForge · Hugging Face</p>
           <details class="server-options">
@@ -91,7 +90,7 @@
             <button type="button" id="choose-files">Choose files</button>
           </div>
           <p class="helper">Files stay on your device.</p>
-          <input type="file" id="folder-input" aria-label="Choose a source folder" webkitdirectory directory multiple hidden>
+          <input type="file" id="folder-input" aria-label="Choose a source folder" webkitdirectory multiple hidden>
           <input type="file" id="files-input" aria-label="Choose source files" multiple hidden>
         </div>
       </div>
@@ -104,10 +103,6 @@
         <progress id="progress-fill" max="100" aria-label="Analysis progress"></progress>
       </div>
       <div class="alert hidden" id="error-alert" role="alert"></div>
-      <details class="limits">
-        <summary>Limits</summary>
-        <p>Max 1,200 files · 1.5 MB/file · 25 MB total. Dependency/build folders excluded; ignore files not applied.</p>
-      </details>
     </section>
 
     <section id="results" class="results hidden" aria-labelledby="results-title">
@@ -159,7 +154,17 @@
   </main>
 
   <!-- full-only -->
-  <footer>Powered by <a href="https://github.com/XAMPPRocky/tokei" target="_blank" rel="noopener noreferrer">tokei</a>.</footer>
+  <footer>
+    <p>Powered by <a href="https://github.com/XAMPPRocky/tokei" target="_blank" rel="noopener noreferrer">tokei</a>.</p>
+    <details class="limits">
+      <summary>Limits</summary>
+      <!-- web-only -->
+      <p>Local files: No fixed file-count or size caps. Each file must fit in browser memory.</p>
+      <!-- /web-only -->
+      <p>Hosted repositories: Max 10,000 files · 10 MB/file · 100 MB of source contents.</p>
+      <p>Dependency and build folders are excluded. Ignore files are not applied.</p>
+    </details>
+  </footer>
   <!-- /full-only -->
 </body>
 </html>

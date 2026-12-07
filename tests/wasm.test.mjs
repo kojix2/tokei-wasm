@@ -9,7 +9,7 @@ assert.ok(built, 'Rust Wasm artifacts are required. Run npm run build:wasm first
 // No fake Wasm module and no JS/C lexer: these tests run on the compiled Rust tokei.
 test('real upstream Rust tokei Wasm counts Rust lines and nested comments', async () => {
   const tokei = await import(jsUrl.href);
-  await tokei.default({module_or_path: readFileSync(wasmUrl)});
+  await tokei.default(readFileSync(wasmUrl));
   assert.equal(tokei.detect_language('src/main.rs'), 'Rust');
   assert.equal(tokei.detect_language('lib/example.cr'), 'Crystal');
   assert.equal(tokei.detect_language('Rakefile'), 'Ruby');
@@ -23,7 +23,7 @@ test('real upstream Rust tokei Wasm counts Rust lines and nested comments', asyn
 
 test('original Rust tokei handles strings containing comment markers', async () => {
   const tokei = await import(jsUrl.href);
-  await tokei.default({module_or_path: readFileSync(wasmUrl)});
+  await tokei.default(readFileSync(wasmUrl));
   const r = tokei.count_file('sample.rs', new TextEncoder().encode(
     'let s = "// this is part of a string";\n// real comment\n'));
   assert.equal(r.stats.code, 1);
@@ -32,7 +32,7 @@ test('original Rust tokei handles strings containing comment markers', async () 
 
 test('upstream fast parser and embedded-language parser run without OS threads', async () => {
   const tokei = await import(jsUrl.href);
-  await tokei.default({module_or_path: readFileSync(wasmUrl)});
+  await tokei.default(readFileSync(wasmUrl));
   const fast = tokei.count_file('main.rs', new TextEncoder().encode('fn a() {}\nfn b() {}\n/* block */\n'));
   assert.deepEqual({...fast.stats}, {code: 2, comments: 1, blanks: 0});
   const embedded = tokei.count_file('index.html', new TextEncoder().encode('<script>\n// hi\nconst x = 1;\n</script>\n'));

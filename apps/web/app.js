@@ -1,7 +1,7 @@
 // Source analysis runs in worker.js; this module handles input, results and exports.
 import './appearance.js';
 import {isExcluded} from './exclude.js';
-import {repositoryFileURL} from './repositories.js';
+import {parseRepository, repositoryFileURL} from './repositories.js';
 import {languageColor, loadLanguageColors} from './language-colors.js';
 const $ = (sel) => document.querySelector(sel);
 const fmt = (value) => Number(value || 0).toLocaleString('en-US');
@@ -11,7 +11,7 @@ let worker;
 let busy = false;
 let activeRequest = 0;
 let current = null;
-let repositoryHandler = repo => run({type: 'github', url: repo});
+let repositoryHandler = startWebRepository;
 let sortKey = 'code';
 let sortDesc = true;
 let searchQuery = '';
@@ -41,7 +41,6 @@ $('.tabs')?.addEventListener('keydown', ev => {
     $('#tab-github').getAttribute('aria-selected') === 'true' ? 'local' : 'github';
   setTab(name); $(`#tab-${name}`).focus();
 });
-$('#example')?.addEventListener('click', () => {repositoryInput.value = 'https://github.com/kojix2/tokei-wasm'; repositoryInput.focus();});
 
 function setBusy(value) {
   busy = value;
@@ -80,6 +79,13 @@ function run(message) {
     worker.postMessage({...message, id});
   } catch (err) {showError(err.message);}
 }
+function startWebRepository(input) {
+  let repository;
+  try {repository = parseRepository(input);}
+  catch {return showError('The web app supports public GitHub repositories. Enter a repository URL or owner/repository.');}
+  if (repository.provider !== 'github') return showError('The web app supports public GitHub repositories. Use local files for other sources.');
+  runRepository(repository);
+}
 $('#github-form')?.addEventListener('submit', (ev) => {
   ev.preventDefault();
   if ($('#analyze-button').disabled) return;
@@ -88,13 +94,15 @@ $('#github-form')?.addEventListener('submit', (ev) => {
 function runFiles(files) {
   if (files?.length && !busy) {
     setTab('local');
-    run({type: 'local', files: Array.from(files, record => record.file ? record :
-      ({file: record, path: record.webkitRelativePath || record.name}))});
+    run({type: 'local', files});
   }
 }
 for (const kind of ['folder', 'files']) {
   $(`#choose-${kind}`)?.addEventListener('click', () => $(`#${kind}-input`).click());
-  $(`#${kind}-input`)?.addEventListener('change', ev => {runFiles(ev.target.files); ev.target.value = '';});
+  $(`#${kind}-input`)?.addEventListener('change', ev => {
+    runFiles(Array.from(ev.target.files, file => ({file, path: file.webkitRelativePath || file.name})));
+    ev.target.value = '';
+  });
 }
 $('#cancel').addEventListener('click', () => {
   activeRequest++; worker?.terminate(); worker = null;
@@ -142,17 +150,24 @@ dropZone?.addEventListener('dragleave', ev => {if (!dropZone.contains(ev.related
 dropZone?.addEventListener('drop', async ev => {
   ev.preventDefault(); dropZone.classList.remove('drag-over');
   if (busy) return;
-  const entries = Array.from(ev.dataTransfer.items || [], item => item.webkitGetAsEntry?.()).filter(Boolean);
-  const fallback = Array.from(ev.dataTransfer.files);
+  // Capture drag data before any await. Directories use the entries API, while
+  // individual files are available directly on their data transfer item.
+  const sources = Array.from(ev.dataTransfer.items, item => {
+    const entry = item.webkitGetAsEntry();
+    return entry?.isDirectory ? {directory: entry} : {file: item.getAsFile()};
+  });
   const request = ++activeRequest;
   startProgress('Reading dropped files…');
   try {
     const records = [];
-    for (const entry of entries) await readDroppedEntry(entry, records, request);
+    for (const {directory, file} of sources) {
+      if (request !== activeRequest) return;
+      if (directory) await readDroppedEntry(directory, records, request);
+      else if (file && !isExcluded(file.name)) records.push({file, path: file.name});
+    }
     if (request !== activeRequest) return;
     setBusy(false);
-    const files = entries.length ? records : fallback;
-    if (files.length) runFiles(files);
+    if (records.length) runFiles(records);
     else showError('Drop a folder or source files to analyze.');
   } catch (err) {if (request === activeRequest) showError(`Could not read dropped files: ${err.message}`);}
 });
@@ -351,13 +366,8 @@ $('#download-csv').addEventListener('click',()=>{
 });
 
 // Bookmarkable links work on project pages: https://owner.github.io/project/?repo=owner/repository
-export function analyzeRepository(repo) {
-  if (repositoryInput) repositoryInput.value = repo;
-  return repositoryHandler(repo);
-}
-
 export function setRepositoryHandler(handler) {repositoryHandler = handler;}
-export function runRepository(repo, provider) {run({type: 'repository', url: repo, provider});}
+export function runRepository(repository) {run({type: 'repository', repository});}
 export {showError};
 
 export function restoreResult(data) {
@@ -365,9 +375,12 @@ export function restoreResult(data) {
   sortKey = 'code'; sortDesc = true; searchQuery = '';
   $('#language-search').value = '';
   setTab(data.detail ? 'github' : 'local');
-  if (data.detail && repositoryInput) repositoryInput.value = data.detail.input || `${data.detail.owner}/${data.detail.repo}`;
+  if (data.detail && repositoryInput) repositoryInput.value = data.detail.input;
   showResults();
 }
 
 const initialRepo = new URLSearchParams(location.search).get('repo');
-if (initialRepo && !document.documentElement.dataset.extensionView) analyzeRepository(initialRepo);
+if (initialRepo && !document.documentElement.dataset.extensionView) {
+  repositoryInput.value = initialRepo;
+  startWebRepository(initialRepo);
+}

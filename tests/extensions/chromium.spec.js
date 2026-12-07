@@ -151,7 +151,9 @@ test('a different repository never displays a previous repository cache', async 
   const page = await toolbarClick('https://example.com/');
   await page.evaluate(async () => {
     const {saveResult} = await import('./results.js');
-    saveResult({title: 'acme/old', detail: {owner: 'acme', repo: 'old'}, results: {Total: {}}, warnings: [], analyzedAt: new Date().toISOString()});
+    const {parseRepository} = await import('./repositories.js');
+    const detail = {...parseRepository('acme/other'), ref: 'main', revision: 'commit123'};
+    saveResult({title: detail.project, detail, results: {Total: {}}, warnings: [], analyzedAt: new Date().toISOString()});
   });
   await page.close();
   const next = await toolbarClick('https://github.com/acme/private');

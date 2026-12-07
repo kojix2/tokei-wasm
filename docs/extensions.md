@@ -58,7 +58,7 @@ SourceForge supports Git code pages, not project downloads, SVN, or Mercurial. I
 
 sourcehut downloads the whole Git archive before selecting source files. Its archive endpoint may return an HTTP 418 browser challenge; analysis then stops.
 
-Hugging Face supports namespaced and legacy single-name model IDs. Git LFS and Xet assets are excluded before content requests, so weights and large dataset assets are not downloaded. Private, gated, and disabled repositories are rejected. Model, dataset, and Space caches are separate.
+Use namespaced Hugging Face repository URLs for models, datasets, and Spaces. Git LFS and Xet assets are excluded before content requests, so weights and large dataset assets are not downloaded. Private, gated, and disabled repositories are rejected. Model, dataset, and Space caches are separate.
 
 Host authentication requirements, disabled APIs, rate limits, and browser challenges can prevent analysis. See [analysis limits](architecture.md#analysis-limits) for size and file-count bounds.
 

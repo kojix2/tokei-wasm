@@ -3,15 +3,17 @@ import {after, before, beforeEach, test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {compressedArchive, refs, revision} from './helpers/archive.mjs';
 import {sourceforgeHTML} from './helpers/sourceforge.mjs';
+import {parseRepository} from '../apps/web/repositories.js';
 
 const wasm = readFileSync(new URL('../packages/wasm/pkg/tokei_wasm_bg.wasm', import.meta.url));
 const originalFetch = globalThis.fetch;
 const originalSelf = globalThis.self;
 let messages, onMessage, route;
-const file = (name, content) => {
+const file = (path, content) => {
   const bytes = new TextEncoder().encode(content);
-  return {name, size: bytes.length, arrayBuffer: async () => bytes.buffer};
+  return {path, file: {size: bytes.length, arrayBuffer: async () => bytes.buffer}};
 };
+const analyze = (url, provider, id) => onMessage({data: {type: 'repository', repository: parseRepository(url, provider), id}});
 const last = () => messages.findLast(m => m.type === 'result' || m.type === 'error');
 
 before(async () => {
@@ -46,7 +48,7 @@ function github(files, {truncated = false} = {}) {
 
 test('GitHub analysis uses one revision and returns real Rust Wasm counts', async () => {
   github({'src/lib.rs': 'fn hi() {}\n// comment\n', 'README.md': 'hello\nworld\n', 'target/ignored.rs': 'ignored'});
-  await onMessage({data: {type: 'github', id: 1, url: 'https://github.com/acme/demo.git'}});
+  await analyze('https://github.com/acme/demo.git', undefined, 1);
   const result = last();
   assert.equal(result.type, 'result', result.message);
   assert.equal(result.id, 1);
@@ -60,7 +62,7 @@ test('GitHub analysis uses one revision and returns real Rust Wasm counts', asyn
 
 test('GitHub partial failures and truncated trees are visible and counted', async () => {
   github({'ok.py': 'x = 1\n', 'broken.rs': new Response('missing', {status: 404}), 'binary.rs': new Uint8Array([0])}, {truncated: true});
-  await onMessage({data: {type: 'github', url: 'acme/demo'}});
+  await analyze('acme/demo');
   const result = last();
   assert.equal(result.type, 'result', result.message);
   assert.equal(result.data.results.Total.files, 1);
@@ -70,19 +72,20 @@ test('GitHub partial failures and truncated trees are visible and counted', asyn
 });
 
 test('downloads enforce the per-file limit even with inaccurate tree sizes', async () => {
-  github({'ok.rs': 'fn hi() {}\n', 'huge.rs': new Uint8Array(1_500_001).fill(65)});
-  await onMessage({data: {type: 'github', url: 'acme/demo'}});
+  github({'ok.rs': '// hi\n'.repeat(333_334), 'huge.rs': new Uint8Array(10_000_001).fill(65)});
+  await analyze('acme/demo');
   assert.equal(last().data.results.Total.files, 1);
+  assert.equal(last().data.results.Total.comments, 333_334);
   assert.equal(last().data.skipped, 1);
-  assert.match(last().data.warnings.join(' '), /1.5 MB limit/);
+  assert.match(last().data.warnings.join(' '), /10 MB limit/);
 });
 
 test('local files preserve paths and continue past binary or unreadable files', async () => {
   await onMessage({data: {type: 'local', files: [
-    {file: file('test.py', 'x = 1\n# hello\n\n'), path: 'project/test.py'},
-    {file: file('ignored.rs', 'ignored'), path: 'project/node_modules/ignored.rs'},
+    file('project/test.py', 'x = 1\n# hello\n\n'),
+    file('project/node_modules/ignored.rs', 'ignored'),
     file('binary.rs', '\0binary'),
-    {name: 'broken.py', size: 1, arrayBuffer: async () => {throw Error('permission denied');}},
+    {path: 'broken.py', file: {arrayBuffer: async () => {throw Error('permission denied');}}},
     file('unknown.xyz-unknown', 'ignored'),
   ]}});
   const result = last();
@@ -104,19 +107,23 @@ test('unsupported and entirely binary selections return useful errors', async ()
   assert.match(last().message, /No readable/);
 });
 
-test('local count and size limits skip excess files without reading them', async () => {
+test('local analysis processes large files and selections without fixed caps', async () => {
   const files = Array.from({length: 1201}, (_, i) => file(`${i}.rs`, '// hi\n'));
-  files.unshift({name: 'huge.rs', size: 1_500_001, arrayBuffer: () => {throw Error('must not read');}});
+  const large = file('large.rs', '// large file\n'.repeat(150_000));
+  for (let i = 0; i < 13; i++) files.push({...large, path: `large-${i}.rs`});
   await onMessage({data: {type: 'local', files}});
-  assert.equal(last().data.results.Total.files, 1200);
-  assert.equal(last().data.skipped, 2);
+  assert.equal(last().type, 'result', last().message);
+  assert.equal(last().data.results.Total.files, files.length);
+  assert.equal(last().data.results.Total.comments, 1201 + 13 * 150_000);
+  assert.equal(last().data.skipped, 0);
+  assert.deepEqual(last().data.warnings, []);
 });
 
 test('canceling during a local read suppresses stale progress and results', async () => {
   let release, entered;
   const reading = new Promise(resolve => {entered = resolve;});
-  const pending = onMessage({data: {type: 'local', id: 7, files: [{name: 'slow.rs', size: 1,
-    arrayBuffer: () => {entered(); return new Promise(resolve => {release = resolve;});}}]}});
+  const pending = onMessage({data: {type: 'local', id: 7, files: [{path: 'slow.rs', file: {
+    arrayBuffer: () => {entered(); return new Promise(resolve => {release = resolve;});}}}]}});
   await reading;
   await onMessage({data: {type: 'cancel'}});
   messages = [];
@@ -128,16 +135,12 @@ test('canceling during a local read suppresses stale progress and results', asyn
   assert.equal(last().id, 8);
 });
 
-test('invalid URLs and GitHub failures produce actionable errors', async () => {
-  for (const url of ['https://example.com/a/b', 'https://github.com/a/b/tree/main', 'https://user:pass@github.com/a/b']) {
-    await onMessage({data: {type: 'github', url}});
-    assert.equal(last().type, 'error');
-  }
+test('GitHub failures produce actionable errors', async () => {
   route = () => new Response('', {status: 403});
-  await onMessage({data: {type: 'github', url: 'acme/demo'}});
+  await analyze('acme/demo');
   assert.match(last().message, /rate limit/);
   route = () => new Response('', {status: 409});
-  await onMessage({data: {type: 'github', url: 'acme/demo'}});
+  await analyze('acme/demo');
   assert.match(last().message, /empty/);
 });
 
@@ -155,7 +158,7 @@ test('GitLab follows all tree pages and fetches immutable blobs for nested names
     if (url.endsWith('/repository/blobs/blob2/raw')) return new Response('x = 1\n');
     throw Error(`Unexpected URL ${url}`);
   };
-  await onMessage({data: {type: 'repository', url: 'https://gitlab.com/team/subgroup/demo/-/tree/main'}});
+  await analyze('https://gitlab.com/team/subgroup/demo/-/tree/main');
   assert.equal(last().type, 'result', last().message);
   assert.equal(last().data.results.Total.files, 2);
   assert.equal(last().data.results.Total.code, 2);
@@ -179,7 +182,7 @@ test('Forgejo handles server-clamped tree page sizes, immutable downloads and sy
     if (url.includes('/raw/')) return new Response('x\n');
     throw Error(`Unexpected URL ${url}`);
   };
-  await onMessage({data: {type: 'repository', url: 'https://codeberg.org/acme/demo/src/branch/other'}});
+  await analyze('https://codeberg.org/acme/demo/src/branch/other');
   assert.equal(last().type, 'result', last().message);
   assert.equal(last().data.results.Total.files, 2);
   assert.ok(requests.some(url => url.endsWith('page=2')));
@@ -197,7 +200,7 @@ test('custom GitLab and Forgejo servers use only the selected origin', async () 
       if (url.includes('/raw')) return new Response('fn main() {}\n');
       return Response.json({default_branch: 'main'});
     };
-    await onMessage({data: {type: 'repository', url: 'https://git.example.org/acme/demo', provider}});
+    await analyze('https://git.example.org/acme/demo', provider);
     assert.equal(last().type, 'result', last().message);
     assert.ok(requests.every(url => new URL(url).origin === 'https://git.example.org'));
   }
@@ -213,7 +216,7 @@ test('Gitee uses public raw URLs at the pinned commit instead of authenticated r
     if (url === `https://gitee.com/acme/demo/raw/${revision}/main.rs`) return new Response('fn main() {}\n');
     throw Error(`Unexpected URL ${url}`);
   };
-  await onMessage({data: {type: 'repository', url: 'https://gitee.com/acme/demo'}});
+  await analyze('https://gitee.com/acme/demo');
   assert.equal(last().type, 'result', last().message);
   assert.equal(last().data.results.Total.code, 1);
   assert.match(last().data.warnings[0], /Gitee truncated/);
@@ -228,7 +231,7 @@ test('sourcehut reads public Git refs and a bounded commit archive without Graph
     if (url.endsWith(`/archive/${revision}.tar.gz`)) return new Response(compressedArchive());
     throw Error(`Unexpected URL ${url}`);
   };
-  await onMessage({data: {type: 'repository', url: 'https://git.sr.ht/~alice/demo/tree/other'}});
+  await analyze('https://git.sr.ht/~alice/demo/tree/other');
   assert.equal(last().type, 'result', last().message);
   assert.equal(last().data.results.Rust.code, 1);
   assert.equal(last().data.results.Rust.comments, 1);
@@ -253,7 +256,7 @@ test('Bitbucket walks all directory pages at the default-branch commit and ignor
     if (url.startsWith(`${base}/src/${revision}/`)) return new Response('x\n');
     throw Error('Unexpected URL ' + url);
   };
-  await onMessage({data: {type: 'repository', url: 'https://bitbucket.org/acme/demo/src/other/'}});
+  await analyze('https://bitbucket.org/acme/demo/src/other/');
   assert.equal(last().type, 'result', last().message);
   assert.equal(last().data.results.Total.files, 2);
   assert.equal(last().data.detail.revision, revision);
@@ -273,7 +276,7 @@ for (const [prefix, type] of [['', 'model'], ['datasets/', 'dataset'], ['spaces/
       if (url.includes(`/raw/${revision}/`)) return new Response(url.endsWith('app.py') ? 'x = 1\n' : '{}\n');
       throw Error('Unexpected URL ' + url);
     };
-    await onMessage({data: {type: 'repository', url: `https://huggingface.co/${prefix}acme/demo`}});
+    await analyze(`https://huggingface.co/${prefix}acme/demo`);
     assert.equal(last().type, 'result', last().message);
     assert.equal(last().data.results.Total.files, 2);
     assert.equal(last().data.detail.repoType, type);
@@ -285,7 +288,7 @@ for (const [prefix, type] of [['', 'model'], ['datasets/', 'dataset'], ['spaces/
 
 test('gated Hugging Face repositories fail before listing or downloading files', async () => {
   route = async () => Response.json({sha: revision, gated: 'manual'});
-  await onMessage({data: {type: 'repository', url: 'https://huggingface.co/acme/demo'}});
+  await analyze('https://huggingface.co/acme/demo');
   assert.equal(last().type, 'error');
   assert.match(last().message, /private, gated, or disabled/);
 });
@@ -302,12 +305,12 @@ test('SourceForge validates Git tools, pins HEAD and walks the code tree without
     if (url === root + 'src/') return new Response(sourceforgeHTML([['main.rs']]));
     throw Error('Unexpected URL ' + url);
   };
-  await onMessage({data: {type: 'repository', url: 'https://sourceforge.net/p/acme/code/ci/other/tree/'}});
+  await analyze('https://sourceforge.net/p/acme/code/ci/other/tree/');
   assert.equal(last().type, 'result', last().message);
   assert.equal(last().data.results.Total.files, 2);
   assert.equal(last().data.detail.revision, revision);
   assert.ok(!requests.some(url => url.includes('node_modules')));
   route = async () => Response.json({name: 'svn'});
-  await onMessage({data: {type: 'repository', url: 'https://sourceforge.net/p/acme/code'}});
+  await analyze('https://sourceforge.net/p/acme/code');
   assert.match(last().message, /requires a Git code repository/);
 });

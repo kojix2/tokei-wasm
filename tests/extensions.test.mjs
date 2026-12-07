@@ -5,8 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
-import {repositoryFromURL} from '../apps/web/repositories.js';
-import {readResult, saveResult, resultRepository, recentResult} from '../packages/extension/results.js';
+import {parseRepository, repositoryFromURL} from '../apps/web/repositories.js';
+import {readResult, saveResult, recentResult} from '../packages/extension/results.js';
 import {createManifest, targets, version} from '../scripts/lib/manifests.mjs';
 import {buildApplications} from '../scripts/build.mjs';
 
@@ -40,11 +40,11 @@ test('completed result cache survives reopening and expires without mixing repos
   let value = null;
   const storage = {getItem: () => value, setItem: (_, data) => {value = data;}};
   const now = Date.now();
-  const data = {detail: {owner: 'acme', repo: 'demo'}, results: {Total: {code: 1}}, warnings: [], analyzedAt: new Date(now).toISOString()};
+  const detail = {...parseRepository('acme/demo'), ref: 'main', revision: 'commit123'};
+  const data = {detail, results: {Total: {code: 1}}, warnings: [], analyzedAt: new Date(now).toISOString()};
   assert.equal(readResult(storage), null);
   const saved = saveResult(data, storage);
   assert.deepEqual(readResult(storage), saved);
-  assert.equal(resultRepository(saved), 'acme/demo');
   assert.ok(recentResult(saved, 'ACME/demo', now));
   assert.ok(!recentResult(saved, 'acme/other', now));
   assert.ok(!recentResult(saved, null, now));

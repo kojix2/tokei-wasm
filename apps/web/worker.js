@@ -1,11 +1,10 @@
 import {isExcluded} from './exclude.js';
 import {readBounded} from './archive.js';
-import {parseRepository} from './repositories.js';
 import {repositoryTree} from './hosts.js';
 
-const MAX_FILES = 1200;
-const MAX_FILE_BYTES = 1_500_000;
-const MAX_TOTAL_BYTES = 25_000_000;
+const MAX_REMOTE_FILES = 10_000;
+const MAX_REMOTE_FILE_BYTES = 10_000_000;
+const MAX_REMOTE_TOTAL_BYTES = 100_000_000;
 const CONCURRENCY = 6;
 let wasmPromise;
 let activeRun = 0;
@@ -18,7 +17,7 @@ async function engine() {
     const mod = await import('./pkg/tokei_wasm.js');
     const response = await fetch(new URL('./pkg/tokei_wasm_bg.wasm', import.meta.url));
     if (!response.ok) throw Error(`Cannot load Rust tokei Wasm: HTTP ${response.status}`);
-    await mod.default({module_or_path: await response.arrayBuffer()});
+    await mod.default(await response.arrayBuffer());
     return mod;
   })().catch(err => {wasmPromise = null; throw err;});
   return wasmPromise;
@@ -59,26 +58,14 @@ function chooseEntries(entries, warnings, wasm) {
     if (!entry || entry.type !== 'blob' || entry.mode === '120000' || isExcluded(entry.path)) continue;
     if (!wasm.detect_language(entry.path)) continue;
     const size = entry.size || 0;
-    if (size > MAX_FILE_BYTES || totalBytes + size > MAX_TOTAL_BYTES || selected.length >= MAX_FILES) {skipped++; continue;}
+    if (size > MAX_REMOTE_FILE_BYTES || totalBytes + size > MAX_REMOTE_TOTAL_BYTES || selected.length >= MAX_REMOTE_FILES) {skipped++; continue;}
     selected.push(entry); totalBytes += size;
   }
-  if (skipped) warnings.push(`${skipped} source files omitted by size/count limits (max ${MAX_FILES} files, ${(MAX_TOTAL_BYTES/1e6)} MB total, ${MAX_FILE_BYTES/1e6} MB/file).`);
+  if (skipped) warnings.push(`${skipped} source files omitted by size/count limits (max ${MAX_REMOTE_FILES} files, ${MAX_REMOTE_TOTAL_BYTES/1e6} MB total, ${MAX_REMOTE_FILE_BYTES/1e6} MB/file).`);
   return {selected, skipped};
 }
 
-async function analyzeRepository(input, provider, legacy, run, signal, respond) {
-  let repository;
-  try {repository = parseRepository(input, provider);}
-  catch (error) {
-    if (legacy) throw Error('The web app supports public GitHub repositories. Enter a repository root URL or owner/repository.');
-    throw error;
-  }
-  if (legacy) {
-    if (repository.provider !== 'github') throw Error('The web app supports public GitHub repositories. Use local files for other sources.');
-    if (/^https:/i.test(String(input).trim()) && new URL(input).pathname.replace(/^\/+|\/+$/g, '').split('/').length !== 2) {
-      throw Error('Enter a repository root URL: https://github.com/OWNER/REPO');
-    }
-  }
+async function analyzeRepository(repository, run, signal, respond) {
   const wasm = await engine();
   if (run !== activeRun) return;
   const warnings = [];
@@ -87,7 +74,7 @@ async function analyzeRepository(input, provider, legacy, run, signal, respond) 
   const {entries, rawURL, detail} = await repositoryTree(repository, signal, warnings, progress);
   if (run !== activeRun || signal.aborted) return;
   const {selected, skipped} = chooseEntries(entries, warnings, wasm);
-  if (!selected.length) throw Error('No supported text/source files found.');
+  if (!selected.length) throw Error(skipped ? warnings.join(' ') : 'No supported text/source files found.');
   const results = new Array(selected.length);
   const failures = [];
   let done = 0, next = 0, actualBytes = 0;
@@ -102,10 +89,10 @@ async function analyzeRepository(input, provider, legacy, run, signal, respond) 
         if (!data) {
           const response = await fetch(rawURL(entry), {signal, credentials: 'omit'});
           if (!response.ok) throw Error(`HTTP ${response.status}`);
-          data = response.body ? await readBounded(response.body, MAX_FILE_BYTES, 'Source file', signal) : new Uint8Array();
+          data = response.body ? await readBounded(response.body, MAX_REMOTE_FILE_BYTES, 'Source file', signal) : new Uint8Array();
         }
         if (looksBinary(data)) throw Error('binary file');
-        if (actualBytes + data.length > MAX_TOTAL_BYTES) throw Error('total size limit');
+        if (actualBytes + data.length > MAX_REMOTE_TOTAL_BYTES) throw Error(`total source size exceeds the ${MAX_REMOTE_TOTAL_BYTES/1e6} MB limit`);
         actualBytes += data.length;
         const {language, stats, embedded} = analyzeBytes(wasm, data, entry.path);
         results[index] = {path: entry.path, language, stats, embedded};
@@ -131,20 +118,16 @@ async function analyzeLocal(files, run, respond) {
   if (run !== activeRun) return;
   const warnings = [];
   const entries = [];
-  let totalBytes = 0, skipped = 0;
-  for (const record of files) {
-    const file = record.file || record;
-    const path = record.path || file.webkitRelativePath || file.name;
+  for (const {file, path} of files) {
     if (isExcluded(path) || !wasm.detect_language(path)) continue;
-    if (file.size > MAX_FILE_BYTES || totalBytes + file.size > MAX_TOTAL_BYTES || entries.length >= MAX_FILES) {skipped++; continue;}
-    totalBytes += file.size;
     entries.push({file, path});
   }
-  if (skipped) warnings.push(`${skipped} files omitted by size/count limits.`);
   if (!entries.length) throw Error('No supported source files were selected.');
   const rows = [];
   const failures = [];
   let unreadable = 0;
+  const progress = done => respond('progress', {label: 'Analyzing local files in WebAssembly…', done, total: entries.length});
+  progress(0);
   for (let i = 0; i < entries.length; i++) {
     if (run !== activeRun) return;
     const {file, path} = entries[i];
@@ -159,7 +142,7 @@ async function analyzeLocal(files, run, respond) {
       if (failures.length < 8) failures.push(`${path}: ${messageOf(err)}`);
     }
     if (i % 10 === 0 || i === entries.length-1) {
-      respond('progress', {label: 'Analyzing local files in WebAssembly…', done: i+1, total: entries.length});
+      progress(i + 1);
       // Yield so cancel/replacement messages can be handled between batches.
       await new Promise(resolve => setTimeout(resolve, 0));
     }
@@ -167,23 +150,23 @@ async function analyzeLocal(files, run, respond) {
   if (run !== activeRun) return;
   if (unreadable) warnings.push(`${unreadable} binary or unreadable files omitted. Examples: ${failures.join(' · ')}`);
   if (!rows.length) throw Error('No readable source files were found. Binary files cannot be analyzed.');
-  const firstPath = files[0]?.path || files[0]?.webkitRelativePath || '';
+  const firstPath = files[0].path;
   const title = firstPath.includes('/') ? firstPath.split('/')[0] : 'Local files';
-  respond('result', {data: assemble(rows, title, null, warnings, skipped + unreadable)});
+  respond('result', {data: assemble(rows, title, null, warnings, unreadable)});
 }
 
 self.addEventListener('message', async (ev) => {
   const {type} = ev.data;
   if (type === 'cancel') { activeRun++; controller?.abort(); return; }
-  if (!['github', 'repository', 'local'].includes(type)) return;
+  if (type !== 'repository' && type !== 'local') return;
   const run = ++activeRun;
   controller?.abort(); controller = new AbortController();
   const respond = (kind, detail = {}) => {
     if (run === activeRun) self.postMessage({type: kind, id: ev.data.id, ...detail});
   };
   try {
-    if (type === 'github' || type === 'repository') await analyzeRepository(ev.data.url, ev.data.provider, type === 'github', run, controller.signal, respond);
-    else if (type === 'local') await analyzeLocal(ev.data.files || [], run, respond);
+    if (type === 'repository') await analyzeRepository(ev.data.repository, run, controller.signal, respond);
+    else await analyzeLocal(ev.data.files, run, respond);
   } catch (err) {
     if (run === activeRun) respond('error', {message: messageOf(err)});
   }

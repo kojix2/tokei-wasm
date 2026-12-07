@@ -35,13 +35,11 @@ export function parseRepository(input, providerHint = 'auto') {
   if (provider === 'huggingface') {
     url.hostname = 'huggingface.co';
     repoType = parts[0] === 'datasets' ? 'dataset' : parts[0] === 'spaces' ? 'space' : 'model';
-    const offset = repoType === 'model' ? 0 : 1;
-    const names = parts.slice(offset);
-    const count = names.length === 1 || pages.has(names[1]) || ['resolve', 'discussions'].includes(names[1]) ? 1 : 2;
-    if (!names[0] || reserved.has(names[0].toLowerCase()) || ['models', 'datasets', 'spaces', 'docs', 'collections', 'organizations', 'settings'].includes(names[0]) ||
-        names.slice(0, count).some(name => !/^[\w.-]+$/.test(name)) ||
-        (names[count] && !pages.has(names[count]) && !['resolve', 'discussions'].includes(names[count]))) throw Error('Open a Hugging Face model, dataset, or Space repository.');
-    project = names.slice(0, count).join('/');
+    const [namespace, name, page] = parts.slice(repoType === 'model' ? 0 : 1);
+    if (!namespace || !name || reserved.has(namespace.toLowerCase()) || ['models', 'datasets', 'spaces', 'docs', 'collections', 'organizations', 'settings'].includes(namespace) ||
+        ![namespace, name].every(part => /^[\w.-]+$/.test(part)) ||
+        (page && !pages.has(page) && page !== 'resolve')) throw Error('Open a Hugging Face repository with its namespace, such as https://huggingface.co/OWNER/REPOSITORY.');
+    project = `${namespace}/${name}`;
   } else if (provider === 'sourceforge') {
     url.hostname = 'sourceforge.net';
     if (!['p', 'u'].includes(parts[0]) || parts.length < 3 || parts.slice(1, 3).some(name => !/^[\w.-]+$/.test(name)) ||
@@ -70,10 +68,8 @@ export function parseRepository(input, providerHint = 'auto') {
     ...(repoType ? {repoType} : {}), input: provider === 'github' ? project : repositoryURL};
 }
 
-export function repositoryFileURL(detail, filename) {
-  const provider = detail.provider || 'github';
-  const root = detail.url || `https://github.com/${encodePath(`${detail.owner}/${detail.repo}`)}`;
-  const revision = encodeURIComponent(detail.revision || detail.ref);
+export function repositoryFileURL({provider, url: root, revision: commit}, filename) {
+  const revision = encodeURIComponent(commit);
   const path = encodePath(filename);
   if (provider === 'gitlab') return `${root}/-/blob/${revision}/${path}`;
   if (provider === 'forgejo') return `${root}/src/commit/${revision}/${path}`;

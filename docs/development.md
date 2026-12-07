@@ -30,7 +30,7 @@ cargo install wasm-pack --version 0.13.1 --locked
 npm run build:wasm
 ```
 
-The build uses `packages/wasm/Cargo.lock`, regenerates `packages/wasm/pkg/`, and runs Rust and Node tests. It uses release size optimization and LTO, with the optional wasm-opt download disabled.
+The build uses `packages/wasm/Cargo.lock`, regenerates `packages/wasm/pkg/`, and runs Rust and Node tests. `scripts/prepare-wasm.mjs` gives the generated bindings a single initializer that accepts Wasm bytes. The build uses release size optimization and LTO, with the optional wasm-opt download disabled.
 
 `packages/wasm/vendor/home/` patches home 0.5.12, pulled in by tokei's etcetera dependency, to compile for Wasm: `home_dir_inner()` returns `None` on non-Unix/non-Windows targets. Native behavior and the tokei parser are unchanged. The crate retains its MIT and Apache licenses.
 
@@ -52,7 +52,7 @@ npm run test:browser
 npm run test:extensions
 ```
 
-Tests cover local input, hosted analysis, charts, filtering, exports, cancellation, errors, and extension behavior. Network fixtures avoid live-host dependencies. Set `CHROME_PATH` to use an existing compatible Chromium installation, or `PLAYWRIGHT_PORT` to change the web test server's default port of 8765. Firefox requires a [manual smoke check](extensions.md#verification).
+Tests cover local input, hosted analysis, charts, filtering, exports, cancellation, errors, and extension behavior. Network fixtures avoid live-host dependencies. Set `CHROME_PATH` to use an installed Chromium, or `PLAYWRIGHT_PORT` to change the web test server's default port of 8765. Firefox requires a [manual smoke check](extensions.md#verification).
 
 ## CI and GitHub Pages
 

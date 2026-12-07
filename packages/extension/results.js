@@ -6,7 +6,9 @@ export function readResult(storage) {
   try {
     storage ||= globalThis.localStorage;
     const record = JSON.parse(storage.getItem(key));
+    const detail = record?.data?.detail;
     if (typeof record?.id !== 'string' || !record.data?.results?.Total ||
+        ![detail?.input, detail?.provider, detail?.url, detail?.revision].every(value => typeof value === 'string' && value) ||
         !Array.isArray(record.data.warnings) || !Number.isFinite(Date.parse(record.data.analyzedAt))) return null;
     return record;
   } catch {return null;}
@@ -21,15 +23,11 @@ export function saveResult(data, storage) {
   } catch {return null;}
 }
 
-export function resultRepository(record) {
-  const detail = record?.data.detail;
-  return detail ? detail.input || `${detail.owner}/${detail.repo}` : null;
-}
-
 export function recentResult(record, repo, now = Date.now()) {
-  const age = now - Date.parse(record?.data.analyzedAt);
-  const saved = resultRepository(record);
+  if (!record || !repo || !record.data.detail) return false;
+  const {input, provider} = record.data.detail;
+  const age = now - Date.parse(record.data.analyzedAt);
   // GitHub names are case-insensitive; other hosts can have case-sensitive paths.
-  const matches = saved?.includes('://') || repo?.includes('://') ? saved === repo : saved?.toLowerCase() === repo?.toLowerCase();
-  return !!record && !!record.data.detail && matches && age >= 0 && age < 5 * 60_000;
+  const matches = provider === 'github' ? input.toLowerCase() === repo.toLowerCase() : input === repo;
+  return matches && age >= 0 && age < 5 * 60_000;
 }

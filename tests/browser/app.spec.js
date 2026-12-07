@@ -29,6 +29,18 @@ test.beforeEach(async ({page}) => {
   await page.goto('/');
 });
 
+test('limits appear below results and the repository example is omitted', async ({page}) => {
+  await expect(page.getByRole('button', {name: 'kojix2/tokei-wasm'})).toHaveCount(0);
+  const limits = page.locator('footer .limits');
+  await expect(limits.locator('summary')).toBeVisible();
+  await selectFiles(page);
+  expect(await limits.evaluate(element =>
+    element.getBoundingClientRect().top >= document.querySelector('#results').getBoundingClientRect().bottom)).toBe(true);
+  await limits.locator('summary').click();
+  await expect(limits.getByText('Local files: No fixed file-count or size caps.', {exact: false})).toBeVisible();
+  await expect(limits.getByText('Hosted repositories: Max 10,000 files', {exact: false})).toBeVisible();
+});
+
 test('local analysis, details, search, sorting, and exports', async ({page}) => {
   const errors = [];
   const externalRequests = [];

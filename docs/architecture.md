@@ -13,7 +13,7 @@ All three apps share plain JavaScript, HTML, CSS, and one Rust/Wasm engine. Ther
 | `apps/web/exclude.js` | Directory exclusions |
 | `apps/chrome/`, `apps/firefox/` | Browser manifests |
 | `packages/extension/` | Popup/tab startup, host permissions, result storage, popup styles |
-| `packages/wasm/` | Rust adapter, vendored compatibility patch, compiled `pkg/` |
+| `packages/wasm/` | Rust adapter, browser-targeted `home` crate, compiled `pkg/` |
 | `scripts/` | Assembly, packaging, Wasm build, local server |
 | `tests/` | Node and browser tests |
 | `dist/` | Generated apps and ZIPs; ignored by Git |
@@ -22,7 +22,7 @@ All three apps share plain JavaScript, HTML, CSS, and one Rust/Wasm engine. Ther
 
 ## Analysis flow
 
-A Web Worker reads bytes from host APIs, Git archives, or local files, applies selection limits, and calls Rust through wasm-bindgen. JavaScript aggregates and displays the results and exports JSON/CSV. It does not implement a lexer.
+A Web Worker reads bytes from host APIs, Git archives, or local files and calls Rust through wasm-bindgen. JavaScript aggregates and displays the results and exports JSON/CSV. It does not implement a lexer.
 
 `packages/wasm/src/lib.rs` uses tokei 15.0.0 with default features disabled and calls upstream `LanguageType::parse_from_slice`. Each popup or tab owns its worker, Wasm instance, progress, cancellation, and results.
 
@@ -34,13 +34,15 @@ Language colors load once per page from [ozh/github-colors](https://github.com/o
 
 ## Analysis limits
 
-MB values below use decimal bytes.
+Local files have no fixed file-count or size caps. The worker reads and analyzes one file at a time, and each file needs to fit in browser memory during parsing. File paths and results are kept in memory until analysis finishes.
+
+Hosted repositories have the following bounds. MB values use decimal bytes.
 
 | Resource | Limit |
 | --- | --- |
-| Selected source files | 1,200 |
-| Source file size / streamed download | 1.5 MB |
-| Total source contents | 25 MB |
+| Selected source files | 10,000 |
+| Source file size / streamed download | 10 MB |
+| Total source contents | 100 MB |
 | Tree enumeration | 100,000 entries |
 | sourcehut Git refs / compressed archive / expanded archive | 1 MB / 32 MB / 100 MB |
 | SourceForge Git refs / code-tree page | 1 MB / 4 MB per directory |

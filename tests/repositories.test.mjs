@@ -23,7 +23,7 @@ test('repository URLs recognize each host, nested namespaces and repository subp
     ['https://huggingface.co/acme/demo/blob/main/app.py', 'huggingface', 'acme/demo'],
     ['https://huggingface.co/spaces/acme/demo/tree/main', 'huggingface', 'acme/demo'],
     ['https://huggingface.co/datasets/acme/demo/discussions/1', 'huggingface', 'acme/demo'],
-    ['https://hf.co/gpt2/tree/main', 'huggingface', 'gpt2'],
+    ['https://hf.co/acme/demo/tree/main', 'huggingface', 'acme/demo'],
   ];
   for (const [input, provider, project] of cases) {
     const repo = parseRepository(input);
@@ -35,7 +35,7 @@ test('repository URLs recognize each host, nested namespaces and repository subp
   assert.equal(parseRepository('https://git.example.org/a/team/b/-/issues', 'gitlab').project, 'a/team/b');
   assert.equal(parseRepository('https://huggingface.co/spaces/acme/demo').repoType, 'space');
   assert.equal(parseRepository('https://huggingface.co/datasets/acme/demo').repoType, 'dataset');
-  assert.equal(parseRepository('https://hf.co/gpt2').url, 'https://huggingface.co/gpt2');
+  assert.equal(parseRepository('https://hf.co/acme/demo').url, 'https://huggingface.co/acme/demo');
   assert.equal(parseRepository('https://git.code.sf.net/p/acme/code').url, 'https://sourceforge.net/p/acme/code');
 });
 
@@ -44,7 +44,7 @@ test('unknown hosts require an explicit server type and invalid URLs are rejecte
     'http://codeberg.org/acme/demo', 'https://user:password@gitlab.com/acme/demo',
     'https://gitee.com/acme/demo%2Fother', 'https://git.sr.ht/alice/demo',
     'https://gitlab.com/groups', 'https://codeberg.org/explore/repos', 'https://github.com/acme/demo/unknown',
-    'https://codeberg.org:8443/acme/demo', 'https://huggingface.co/models', 'https://huggingface.co/docs/hub',
+    'https://codeberg.org:8443/acme/demo', 'https://huggingface.co/models', 'https://huggingface.co/docs/hub', 'https://huggingface.co/gpt2',
     'https://huggingface.co/spaces', 'https://sourceforge.net/projects/acme/files/',
     'https://sourceforge.net/p/acme/code/admin/']) assert.throws(() => parseRepository(input), undefined, input);
 });
@@ -84,7 +84,8 @@ test('cached results never cross hosts or case-sensitive repository paths', () =
   let value;
   const storage = {getItem: () => value, setItem: (_, data) => {value = data;}};
   const now = Date.now();
-  const data = {detail: parseRepository('https://codeberg.org/acme/Demo'), results: {Total: {}}, warnings: [], analyzedAt: new Date(now).toISOString()};
+  const detail = {...parseRepository('https://codeberg.org/acme/Demo'), ref: 'main', revision};
+  const data = {detail, results: {Total: {}}, warnings: [], analyzedAt: new Date(now).toISOString()};
   saveResult(data, storage);
   const record = readResult(storage);
   assert.ok(recentResult(record, 'https://codeberg.org/acme/Demo', now));
