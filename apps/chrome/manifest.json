@@ -34,8 +34,5 @@
   ],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; worker-src 'self'; connect-src 'self' https:"
-  },
-  "optional_host_permissions": [
-    "https://*/*"
-  ]
+  }
 }

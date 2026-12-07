@@ -34,8 +34,8 @@ test('all three distributions use identical shared runtime and engine assets', a
       assert.doesNotMatch(html, /id="local-panel"|id="repo-url"|id="repository-provider"|<footer>|<!-- (web|extension|full|popup)-only -->/);
       const detailHTML = await readFile(join(temporary, target, 'index.html'), 'utf8');
       assert.match(detailHTML, /id="repo-url"/);
-      assert.match(detailHTML, /id="repository-provider"/);
-      assert.doesNotMatch(detailHTML, /id="popup-message"|<!-- (web|extension|full|popup)-only -->/);
+      assert.match(detailHTML, /class="helper hosting-support"/);
+      assert.doesNotMatch(detailHTML, /id="repository-provider"|id="popup-message"|<!-- (web|extension|full|popup)-only -->/);
     }
     await writeFile(join(temporary, 'web', 'keep.txt'), 'web output');
     await buildApplications({outDir: temporary, targets: ['chrome', 'firefox']});

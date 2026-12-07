@@ -15,9 +15,7 @@ const pages = new Set(['actions', 'activity', 'blame', 'blob', 'branches', 'comm
   'tree', 'watchers', 'wiki', 'log', 'refs', 'summary', 'pull-requests', 'pipelines', 'downloads']);
 const encodePath = path => path.split('/').map(encodeURIComponent).join('/');
 
-export function knownProvider(hostname) {return Object.hasOwn(knownHosts, hostname) ? knownHosts[hostname] : null;}
-
-export function parseRepository(input, providerHint = 'auto') {
+export function parseRepository(input) {
   let value = String(input || '').trim();
   const ssh = value.match(/^git@([^:]+):(.+?)(?:\.git)?$/);
   if (ssh) value = `https://${ssh[1]}/${ssh[2]}`;
@@ -25,8 +23,8 @@ export function parseRepository(input, providerHint = 'auto') {
   let url;
   try {url = new URL(value);} catch {throw Error('Enter a public repository URL or GitHub owner/repository.');}
   if (url.protocol !== 'https:' || url.username || url.password || url.port) throw Error('Use an HTTPS repository URL without credentials or a custom port.');
-  const provider = knownProvider(url.hostname) || (['gitlab', 'forgejo'].includes(providerHint) ? providerHint : null);
-  if (!provider) throw Error('For another Git server, choose GitLab or Forgejo / Gitea under Other Git servers.');
+  if (!Object.hasOwn(knownHosts, url.hostname)) throw Error('Enter a repository URL from a supported public Git host.');
+  const provider = knownHosts[url.hostname];
   const parts = url.pathname.replace(/^\/+|\/+$/g, '').split('/').map(part => {
     try {return decodeURIComponent(part);} catch {throw Error('Invalid repository URL.');}
   });
@@ -80,6 +78,6 @@ export function repositoryFileURL({provider, url: root, revision: commit}, filen
 }
 
 // Toolbar input is an absolute page URL; typed input can also be owner/repo.
-export function repositoryFromURL(input, providerHint = 'auto') {
-  try {new URL(input); return parseRepository(input, providerHint).input;} catch {return null;}
+export function repositoryFromURL(input) {
+  try {new URL(input); return parseRepository(input).input;} catch {return null;}
 }

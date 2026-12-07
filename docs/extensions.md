@@ -1,6 +1,6 @@
 # Browser extensions
 
-The Chrome and Firefox extensions analyze public Git repositories. Private repositories and authentication tokens are unsupported. Local files require the web app.
+The Chrome and Firefox extensions analyze public repositories on the Git hosts listed below. Private repositories, authentication tokens, and self-hosted servers are unsupported. Local files require the web app.
 
 ## Build and install
 
@@ -34,7 +34,7 @@ Visit a supported repository and click the toolbar icon to see its metrics. Anal
 
 Keep the popup open until analysis finishes. Closing it stops unfinished work. Open details opens the full interface in a tab; completed results transfer without another download, while unfinished analysis restarts there.
 
-The popup shows counts and a language chart. Refresh reruns analysis or retries a failure. URL input and server settings are in the details tab, along with file counts, search, sorting, a line-composition chart, and JSON/CSV exports. The interface is in English.
+The popup shows counts and a language chart. Refresh reruns analysis or retries a failure. The details tab accepts repository URLs and provides file counts, search, sorting, a line-composition chart, and JSON/CSV exports. The interface is in English.
 
 Only the latest completed result is stored locally: counts, filenames, host, revision, and analysis time, without source contents. Reopening the same repository within five minutes restores it. Storage failures prevent restoration but leave analysis usable.
 
@@ -50,9 +50,6 @@ Only the latest completed result is stored locally: counts, filenames, host, rev
 | Bitbucket Cloud | `bitbucket.org/workspace/repository`; Server/Data Center unsupported |
 | SourceForge Git | `sourceforge.net/p/project/repository`, `/u/` forks, HTTPS clone URLs |
 | Hugging Face | `huggingface.co` / `hf.co`: models, datasets, and Spaces |
-| Self-hosted GitLab / Forgejo / Gitea | HTTPS servers at the origin root; custom ports and URL prefixes unsupported |
-
-For a self-hosted server, open its repository and select Open details. The URL is filled in; choose Other Git servers → Server type, then Analyze to grant access to that origin. The origin and server type are remembered for later toolbar use. After revoking access, use Refresh in the popup or Analyze in the details tab to grant it again.
 
 SourceForge supports Git code pages, not project downloads, SVN, or Mercurial. It reads Allura code tables; browser challenges or HTML changes can prevent retrieval. Remote page scripts are not executed.
 
@@ -75,8 +72,6 @@ api.bitbucket.org      sourceforge.net
 git.code.sf.net        huggingface.co
 ```
 
-Optional HTTPS permissions allow access to individual self-hosted origins on request. They do not grant access to all HTTPS sites automatically.
-
 JavaScript, Wasm, and workers are packaged locally. The CSP allows HTTPS connections. There is no background script, page injection, analytics, or application server. Host requests omit browser credentials. Language color metadata is fetched separately; source contents are not sent with it.
 
 ## Verification
@@ -90,4 +85,4 @@ npm run test:extensions
 
 Node tests check parsing, provider pagination, revision pinning, archive limits, cancellation, storage failures, manifests, and ZIP contents. Chromium tests load the installed Chrome package and cover providers, Wasm analysis, cache restoration, details transfer, exports, permissions, layout, and CSP. Tests open the popup directly and supply the active tab URL because Playwright cannot operate toolbar controls.
 
-For Firefox, temporarily load the manifest and analyze a small public repository on each service. Check popup completion, result restoration, details transfer, source links, and JSON/CSV downloads. Confirm local file controls are absent and no Wasm/CSP errors occur. Test a self-hosted server with access denied and granted.
+For Firefox, temporarily load the manifest and analyze a small public repository on each service. Check popup completion, result restoration, details transfer, source links, and JSON/CSV downloads. Confirm local file controls are absent, unsupported hosts are rejected, and no Wasm/CSP errors occur.

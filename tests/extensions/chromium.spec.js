@@ -5,6 +5,9 @@ import {compressedArchive, refs, revision} from '../helpers/archive.mjs';
 import {sourceforgeHTML} from '../helpers/sourceforge.mjs';
 
 const extensionPath = fileURLToPath(new URL('../../dist/chrome', import.meta.url));
+// Chromium hashes the native path bytes and uppercases the drive letter on Windows.
+const idPath = process.platform === 'win32' ?
+  Buffer.from(extensionPath.replace(/^[a-z]:/, drive => drive.toUpperCase()), 'utf16le') : extensionPath;
 const colorURL = 'https://raw.githubusercontent.com/ozh/github-colors/master/colors.json';
 let context, origin;
 
@@ -19,8 +22,7 @@ test.beforeEach(async () => {
     window.cspViolations = [];
     document.addEventListener('securitypolicyviolation', event => window.cspViolations.push(event.violatedDirective));
   });
-  // Chromium derives the unpacked extension ID from its absolute path.
-  const id = createHash('sha256').update(extensionPath).digest('hex').slice(0, 32)
+  const id = createHash('sha256').update(idPath).digest('hex').slice(0, 32)
     .replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
   origin = `chrome-extension://${id}`;
   await context.route(colorURL, route => route.fulfill({json: {Rust: {color: '#dea584'}}}));
@@ -233,42 +235,37 @@ for (const host of ['gitlab.com', 'codeberg.org', 'gitee.com', 'git.sr.ht']) {
   });
 }
 
-for (const granted of [false, true]) {
-  test(`custom Forgejo server requests only its own origin (permission ${granted ? 'granted' : 'denied'})`, async () => {
-    await context.addInitScript(granted => {
-      window.requestedOrigins = [];
-      chrome.permissions.request = async request => {window.requestedOrigins.push(...request.origins); return granted;};
-    }, granted);
-    await context.route('https://git.example.org/**', route => {
-      const url = route.request().url();
-      if (url.includes('/raw/')) return route.fulfill({body: 'fn main() {}\n'});
-      if (url.includes('/git/trees/')) return route.fulfill({json: {tree: [{path: 'main.rs', type: 'blob'}], truncated: false}});
-      if (url.includes('/commits/')) return route.fulfill({json: {sha: revision}});
-      return route.fulfill({json: {default_branch: 'main'}});
-    });
-    const popup = await toolbarClick('https://git.example.org/acme/demo');
-    await expect(popup.locator('#popup-message')).toHaveText('Open details to configure this Git server.');
-    const next = context.waitForEvent('page');
-    await popup.locator('#open-details').click();
-    const page = await next;
-    await expect(page.locator('#repo-url')).toHaveValue('https://git.example.org/acme/demo');
-    await expect(page.locator('.server-options')).toHaveAttribute('open', '');
-    await page.locator('#repository-provider').selectOption('forgejo');
-    await page.locator('#analyze-button').click();
-    if (granted) await expect(page.locator('#stat-code')).toHaveText('1');
-    else {
-      await expect(page.locator('#error-alert')).toContainText('not granted');
-      await expect(page.locator('#results')).toBeHidden();
-    }
-    expect(await page.evaluate(() => window.requestedOrigins)).toEqual(['https://git.example.org/*']);
-    if (granted) {
-      await page.close();
-      const reopened = await toolbarClick('https://git.example.org/acme/demo/src/branch/main');
-      await expect(reopened.locator('#stat-code')).toHaveText('1');
-      expect(await reopened.evaluate(() => window.requestedOrigins)).toEqual([]);
-    }
+test('self-hosted repositories are rejected without contacting the host, including old detail links', async () => {
+  const repo = 'https://git.example.org/acme/demo';
+  const requests = [];
+  await context.route('https://git.example.org/**', route => {
+    requests.push(route.request().url());
+    return route.abort();
   });
-}
+  const popup = await toolbarClick(repo);
+  await expect(popup.locator('#popup-message')).toHaveText('Open a supported public repository to view its metrics.');
+  await expect(popup.locator('#refresh')).toBeDisabled();
+  const next = context.waitForEvent('page');
+  await popup.locator('#open-details').click();
+  const detail = await next;
+  await expect(detail.locator('#repo-url')).toHaveValue('');
+  await expect(detail.locator('.server-options')).toHaveCount(0);
+  await detail.locator('#repo-url').fill(repo);
+  await detail.locator('#analyze-button').click();
+  await expect(detail.locator('#error-alert')).toContainText('supported public Git host');
+  const result = await detail.evaluate(async repo => {
+    const {saveResult} = await import('./results.js');
+    return saveResult({
+      detail: {input: repo, url: repo, provider: 'forgejo', revision: 'commit123'},
+      results: {Total: {code: 1}}, warnings: [], analyzedAt: new Date().toISOString(),
+    }).id;
+  }, repo);
+  const query = new URLSearchParams({repo, provider: 'forgejo', result});
+  await detail.goto(`${origin}/index.html?${query}`);
+  await expect(detail.locator('#error-alert')).toContainText('supported public Git host');
+  await expect(detail.locator('#results')).toBeHidden();
+  expect(requests).toEqual([]);
+});
 
 for (const repository of [
   {provider: 'bitbucket', root: 'https://bitbucket.org/acme/demo', title: 'acme/demo', file: 'src/main.rs', link: `/src/${revision}/src/main.rs`},

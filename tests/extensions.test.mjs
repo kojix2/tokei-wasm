@@ -71,7 +71,8 @@ test('packages contain runnable browser-specific manifests, real Wasm and licens
       assert.ok(manifest.host_permissions.includes('https://codeberg.org/*'));
       assert.ok(manifest.host_permissions.includes('https://gitlab.com/*'));
       assert.ok(manifest.host_permissions.includes('https://git.sr.ht/*'));
-      assert.deepEqual(manifest.optional_host_permissions, ['https://*/*']);
+      assert.ok(!Object.hasOwn(manifest, 'optional_host_permissions'));
+      assert.ok(manifest.host_permissions.every(pattern => /^https:\/\/[\w.-]+\/\*$/.test(pattern)));
       assert.match(manifest.content_security_policy.extension_pages, /'wasm-unsafe-eval'/);
       assert.equal(manifest.action.default_popup, 'popup.html');
       assert.ok(!manifest.background);
@@ -99,8 +100,8 @@ test('packages contain runnable browser-specific manifests, real Wasm and licens
       assert.match(detail, /data-extension-view="tab"/);
       assert.match(detail, /src="extension-page.js"/);
       assert.match(detail, /id="repo-url"/);
-      assert.match(detail, /id="repository-provider"/);
-      assert.doesNotMatch(detail, /local-panel|files-input|folder-input|tab-local/);
+      assert.match(detail, /class="helper hosting-support"/);
+      assert.doesNotMatch(detail, /local-panel|files-input|folder-input|tab-local|repository-provider/);
       assert.deepEqual(await readdir(join(temporary, target, 'pkg')), ['tokei_wasm.js', 'tokei_wasm_bg.wasm']);
       const archive = join(temporary, `tokei-wasm-${target}-${version}.zip`);
       const listing = spawnSync('unzip', ['-Z1', archive], {encoding: 'utf8'});

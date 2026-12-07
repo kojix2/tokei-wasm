@@ -13,7 +13,7 @@ const file = (path, content) => {
   const bytes = new TextEncoder().encode(content);
   return {path, file: {size: bytes.length, arrayBuffer: async () => bytes.buffer}};
 };
-const analyze = (url, provider, id) => onMessage({data: {type: 'repository', repository: parseRepository(url, provider), id}});
+const analyze = (url, id) => onMessage({data: {type: 'repository', repository: parseRepository(url), id}});
 const last = () => messages.findLast(m => m.type === 'result' || m.type === 'error');
 
 before(async () => {
@@ -48,7 +48,7 @@ function github(files, {truncated = false} = {}) {
 
 test('GitHub analysis uses one revision and returns real Rust Wasm counts', async () => {
   github({'src/lib.rs': 'fn hi() {}\n// comment\n', 'README.md': 'hello\nworld\n', 'target/ignored.rs': 'ignored'});
-  await analyze('https://github.com/acme/demo.git', undefined, 1);
+  await analyze('https://github.com/acme/demo.git', 1);
   const result = last();
   assert.equal(result.type, 'result', result.message);
   assert.equal(result.id, 1);
@@ -187,23 +187,6 @@ test('Forgejo handles server-clamped tree page sizes, immutable downloads and sy
   assert.equal(last().data.results.Total.files, 2);
   assert.ok(requests.some(url => url.endsWith('page=2')));
   assert.ok(requests.includes(`https://codeberg.org/api/v1/repos/acme/demo/raw/src/a%20b.rs?ref=${revision}`));
-});
-
-test('custom GitLab and Forgejo servers use only the selected origin', async () => {
-  for (const provider of ['gitlab', 'forgejo']) {
-    const requests = [];
-    route = async url => {
-      requests.push(url);
-      if (url.includes('/tree?')) return Response.json(url.endsWith('page=1') ? [{path: 'main.rs', id: 'blob', type: 'blob'}] : []);
-      if (url.includes('/git/trees/')) return Response.json({tree: [{path: 'main.rs', type: 'blob'}], truncated: false});
-      if (url.endsWith('/commits/main')) return Response.json({id: revision, sha: revision});
-      if (url.includes('/raw')) return new Response('fn main() {}\n');
-      return Response.json({default_branch: 'main'});
-    };
-    await analyze('https://git.example.org/acme/demo', provider);
-    assert.equal(last().type, 'result', last().message);
-    assert.ok(requests.every(url => new URL(url).origin === 'https://git.example.org'));
-  }
 });
 
 test('Gitee uses public raw URLs at the pinned commit instead of authenticated raw API', async () => {

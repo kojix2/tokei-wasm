@@ -45,8 +45,5 @@
         ]
       }
     }
-  },
-  "optional_host_permissions": [
-    "https://*/*"
-  ]
+  }
 }

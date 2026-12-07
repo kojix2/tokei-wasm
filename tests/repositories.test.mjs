@@ -31,15 +31,16 @@ test('repository URLs recognize each host, nested namespaces and repository subp
     assert.equal(repo.project, project, input);
     assert.ok(!repo.url.includes('?'));
   }
-  assert.equal(parseRepository('https://git.example.org/a/b', 'forgejo').provider, 'forgejo');
-  assert.equal(parseRepository('https://git.example.org/a/team/b/-/issues', 'gitlab').project, 'a/team/b');
+  assert.equal(parseRepository('https://code.forgejo.org/a/b').provider, 'forgejo');
+  assert.equal(parseRepository('https://gitlab.com/a/team/b/-/issues').project, 'a/team/b');
+  assert.throws(() => parseRepository('https://git.example.org/a/b'), /supported public Git host/);
   assert.equal(parseRepository('https://huggingface.co/spaces/acme/demo').repoType, 'space');
   assert.equal(parseRepository('https://huggingface.co/datasets/acme/demo').repoType, 'dataset');
   assert.equal(parseRepository('https://hf.co/acme/demo').url, 'https://huggingface.co/acme/demo');
   assert.equal(parseRepository('https://git.code.sf.net/p/acme/code').url, 'https://sourceforge.net/p/acme/code');
 });
 
-test('unknown hosts require an explicit server type and invalid URLs are rejected', () => {
+test('unsupported hosts and invalid URLs are rejected', () => {
   for (const input of ['https://github.com.evil.test/acme/demo', 'https://example.com/acme/demo',
     'http://codeberg.org/acme/demo', 'https://user:password@gitlab.com/acme/demo',
     'https://gitee.com/acme/demo%2Fother', 'https://git.sr.ht/alice/demo',
