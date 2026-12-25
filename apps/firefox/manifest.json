@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "tokei / wasm",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Count source code on GitHub, GitLab, Codeberg, Forgejo, sourcehut, Gitee, Bitbucket, SourceForge and Hugging Face with Rust/Wasm.",
   "icons": {
     "16": "favicon-16x16.png",
