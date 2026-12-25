@@ -34,6 +34,7 @@ The first command assembles all apps. The second creates extension ZIPs in `dist
 
 - [Development: commands, tests, and GitHub Pages](docs/development.md)
 - [Extensions: installation and supported hosts](docs/extensions.md)
+- [Browser extension privacy policy](PRIVACY.md)
 - [Architecture: source layout, data flow, and analysis limits](docs/architecture.md)
 - [Contributing](CONTRIBUTING.md)
 
